@@ -89,8 +89,11 @@ public class JwtUtil {
                     .setSigningKey(getSigningKey())
                     .build()
                     .parseClaimsJws(token);
-            return !isTokenExpired(token);
+            boolean expired = isTokenExpired(token);
+            System.out.println("Token expired: " + expired);
+            return !expired;
         } catch (JwtException | IllegalArgumentException e) {
+            System.out.println("JWT validation error: " + e.getClass().getSimpleName() + " - " + e.getMessage());
             return false;
         }
     }

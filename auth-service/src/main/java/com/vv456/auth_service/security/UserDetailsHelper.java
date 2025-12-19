@@ -31,7 +31,6 @@ public class UserDetailsHelper implements UserDetails {
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        // Convert role(string) to GrantedAuthority
         return List.of(new SimpleGrantedAuthority("ROLE_" + role));
     }
 

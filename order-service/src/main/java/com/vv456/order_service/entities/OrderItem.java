@@ -25,7 +25,7 @@ public class OrderItem {
     private Order order;
 
     @Column(nullable = false)
-    private Long productId; // References Product in inventory-service
+    private Long productId; // Product in inventory-service
 
     @Column(nullable = false)
     private Integer quantity;

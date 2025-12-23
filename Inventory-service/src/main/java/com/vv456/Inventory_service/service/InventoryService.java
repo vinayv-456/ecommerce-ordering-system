@@ -74,6 +74,65 @@ public class InventoryService {
     }
 
     /**
+     * Variant of checkAndReserve that DOES NOT use pessimistic locking.
+     * This is used only in tests to demonstrate overselling and race conditions.
+     */
+    @Transactional
+    public CheckAndReserveResponse checkAndReserveWithoutLock(CheckAndReserveRequest request) {
+        log.info("UNLOCKED variant - checking and reserving inventory for productId: {}, quantity: {}",
+                request.getProductId(), request.getQuantity());
+
+        // Read inventory WITHOUT any lock
+        Inventory inventory = inventoryRepository.findByProductId(request.getProductId())
+                .orElse(null);
+
+        if (inventory == null) {
+            log.warn("[UNLOCKED] Product not found: {}", request.getProductId());
+            return CheckAndReserveResponse.builder()
+                    .success(false)
+                    .message("Product not found")
+                    .productId(request.getProductId())
+                    .requestedQuantity(request.getQuantity())
+                    .build();
+        }
+
+        // Check if enough quantity is available based on a potentially stale value
+        if (inventory.getAvailableQuantity() < request.getQuantity()) {
+            log.warn("[UNLOCKED] Insufficient inventory for productId: {}. Available: {}, Requested: {}",
+                    request.getProductId(), inventory.getAvailableQuantity(), request.getQuantity());
+            return CheckAndReserveResponse.builder()
+                    .success(false)
+                    .message("Insufficient inventory")
+                    .productId(request.getProductId())
+                    .requestedQuantity(request.getQuantity())
+                    .availableQuantity(inventory.getAvailableQuantity())
+                    .reservedQuantity(inventory.getReservedQuantity())
+                    .build();
+        }
+
+        // Reserve the quantity based on the value we read – this is where lost updates can happen
+        int newAvailable = inventory.getAvailableQuantity() - request.getQuantity();
+        int newReserved = inventory.getReservedQuantity() + request.getQuantity();
+
+        inventory.setAvailableQuantity(newAvailable);
+        inventory.setReservedQuantity(newReserved);
+
+        inventoryRepository.save(inventory);
+
+        log.info("[UNLOCKED] Reserved inventory for productId: {}. New available: {}, New reserved: {}",
+                request.getProductId(), newAvailable, newReserved);
+
+        return CheckAndReserveResponse.builder()
+                .success(true)
+                .message("Inventory reserved successfully (WITHOUT LOCKING)")
+                .productId(request.getProductId())
+                .requestedQuantity(request.getQuantity())
+                .availableQuantity(newAvailable)
+                .reservedQuantity(newReserved)
+                .build();
+    }
+
+    /**
      * Releases reserved inventory back to available.
      * Called when cart expires or user removes items from cart.
      */

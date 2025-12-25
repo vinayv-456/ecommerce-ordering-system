@@ -5,14 +5,14 @@ FROM maven:3.9.5-eclipse-temurin-17 AS build
 WORKDIR /app
 
 # Copy the parent pom.xml
-COPY ../pom.xml ../pom.xml
+COPY pom.xml ./pom.xml
 
 # Copy the order-service project files
-COPY pom.xml .
-COPY src ./src
+COPY order-service/pom.xml ./order-service/pom.xml
+COPY order-service/src ./order-service/src
 
 # Build the application (skip tests for faster build)
-RUN mvn clean package -DskipTests -f pom.xml
+RUN mvn clean package -DskipTests -f order-service/pom.xml
 
 # Stage 2: Create the runtime image
 FROM eclipse-temurin:17-jre-alpine
@@ -25,7 +25,7 @@ RUN addgroup -S spring && adduser -S spring -G spring
 USER spring:spring
 
 # Copy the JAR file from the build stage
-COPY --from=build /app/target/*.jar app.jar
+COPY --from=build /app/order-service/target/*.jar app.jar
 
 # Expose the application port
 EXPOSE 8082

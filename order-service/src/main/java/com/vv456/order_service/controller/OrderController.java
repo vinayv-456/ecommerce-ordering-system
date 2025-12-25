@@ -5,6 +5,14 @@ import com.vv456.order_service.dto.OrderResponse;
 import com.vv456.order_service.enums.OrderStatus;
 import com.vv456.order_service.security.UserDetailsHelper;
 import com.vv456.order_service.service.OrderService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,16 +29,27 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/orders")
 @RequiredArgsConstructor
+@Tag(name = "Order Management", description = "APIs for managing orders with SAGA orchestration pattern")
+@SecurityRequirement(name = "bearerAuth")
 public class OrderController {
 
     private final OrderService orderService;
 
-    /**
-     * Validate order items without creating order (for checkout validation)
-     * POST /api/orders/validate
-     */
+    @Operation(
+            summary = "Validate order items",
+            description = "Validates order items without creating the order. Checks inventory availability and calculates total amount. Use this before checkout."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Validation successful",
+                    content = @Content(mediaType = "application/json")),
+            @ApiResponse(responseCode = "400", description = "Invalid request data",
+                    content = @Content),
+            @ApiResponse(responseCode = "401", description = "Unauthorized",
+                    content = @Content)
+    })
     @PostMapping("/validate")
     public ResponseEntity<Map<String, Object>> validateOrder(
+            @Parameter(description = "Order details to validate", required = true)
             @Valid @RequestBody CreateOrderRequest request,
             Authentication authentication) {
         
@@ -41,12 +60,23 @@ public class OrderController {
         return ResponseEntity.ok(validation);
     }
 
-    /**
-     * Create a new order (reserves inventory - call only on checkout)
-     * POST /api/orders
-     */
+    @Operation(
+            summary = "Create a new order",
+            description = "Creates a new order with SAGA orchestration. Reserves inventory from inventory service. Status will be PENDING until payment is processed. This should only be called at checkout."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Order created successfully",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = OrderResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Invalid request or insufficient inventory",
+                    content = @Content),
+            @ApiResponse(responseCode = "401", description = "Unauthorized",
+                    content = @Content),
+            @ApiResponse(responseCode = "503", description = "Service unavailable (circuit breaker open)",
+                    content = @Content)
+    })
     @PostMapping
     public ResponseEntity<OrderResponse> createOrder(
+            @Parameter(description = "Order creation request with items", required = true)
             @Valid @RequestBody CreateOrderRequest request,
             Authentication authentication) {
         
@@ -57,13 +87,27 @@ public class OrderController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    /**
-     * Process payment for an order
-     * POST /api/orders/{orderId}/payment
-     */
+    @Operation(
+            summary = "Process payment for an order",
+            description = "Processes payment for a pending order. Communicates with payment service. On success, order status changes to PAID. On failure, inventory is released and order is cancelled."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Payment processed successfully",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = OrderResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Invalid order status or payment details",
+                    content = @Content),
+            @ApiResponse(responseCode = "401", description = "Unauthorized",
+                    content = @Content),
+            @ApiResponse(responseCode = "404", description = "Order not found",
+                    content = @Content),
+            @ApiResponse(responseCode = "503", description = "Payment service unavailable",
+                    content = @Content)
+    })
     @PostMapping("/{orderId}/payment")
     public ResponseEntity<OrderResponse> processPayment(
+            @Parameter(description = "Order ID", required = true, example = "1")
             @PathVariable Long orderId,
+            @Parameter(description = "Payment details (paymentMethod: CREDIT_CARD, DEBIT_CARD, etc.)")
             @RequestBody Map<String, String> paymentRequest,
             Authentication authentication) {
         
@@ -76,12 +120,23 @@ public class OrderController {
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Cancel an order
-     * POST /api/orders/{orderId}/cancel
-     */
+    @Operation(
+            summary = "Cancel an order",
+            description = "Cancels an order and releases reserved inventory. Only PENDING orders can be cancelled."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Order cancelled successfully",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = OrderResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Order cannot be cancelled (already paid or cancelled)",
+                    content = @Content),
+            @ApiResponse(responseCode = "401", description = "Unauthorized",
+                    content = @Content),
+            @ApiResponse(responseCode = "404", description = "Order not found",
+                    content = @Content)
+    })
     @PostMapping("/{orderId}/cancel")
     public ResponseEntity<OrderResponse> cancelOrder(
+            @Parameter(description = "Order ID to cancel", required = true, example = "1")
             @PathVariable Long orderId,
             Authentication authentication) {
         
@@ -92,12 +147,23 @@ public class OrderController {
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Get order by ID
-     * GET /api/orders/{orderId}
-     */
+    @Operation(
+            summary = "Get order by ID",
+            description = "Retrieves a specific order by its ID. Only the order owner can access it."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Order retrieved successfully",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = OrderResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Unauthorized",
+                    content = @Content),
+            @ApiResponse(responseCode = "403", description = "Forbidden - Not the order owner",
+                    content = @Content),
+            @ApiResponse(responseCode = "404", description = "Order not found",
+                    content = @Content)
+    })
     @GetMapping("/{orderId}")
     public ResponseEntity<OrderResponse> getOrderById(
+            @Parameter(description = "Order ID", required = true, example = "1")
             @PathVariable Long orderId,
             Authentication authentication) {
         
@@ -108,10 +174,16 @@ public class OrderController {
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Get all orders for authenticated user
-     * GET /api/orders
-     */
+    @Operation(
+            summary = "Get all orders for authenticated user",
+            description = "Retrieves all orders for the currently authenticated user"
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Orders retrieved successfully",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = OrderResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Unauthorized",
+                    content = @Content)
+    })
     @GetMapping
     public ResponseEntity<List<OrderResponse>> getUserOrders(Authentication authentication) {
         Long userId = UserDetailsHelper.getUserIdFromAuthentication(authentication);
@@ -121,12 +193,21 @@ public class OrderController {
         return ResponseEntity.ok(orders);
     }
 
-    /**
-     * Get orders by status for authenticated user
-     * GET /api/orders/status/{status}
-     */
+    @Operation(
+            summary = "Get orders by status",
+            description = "Retrieves all orders for the authenticated user filtered by status (PENDING, PAID, CANCELLED)"
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Orders retrieved successfully",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = OrderResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Invalid status value",
+                    content = @Content),
+            @ApiResponse(responseCode = "401", description = "Unauthorized",
+                    content = @Content)
+    })
     @GetMapping("/status/{status}")
     public ResponseEntity<List<OrderResponse>> getUserOrdersByStatus(
+            @Parameter(description = "Order status (PENDING, PAID, CANCELLED)", required = true, example = "PENDING")
             @PathVariable String status,
             Authentication authentication) {
         
@@ -145,10 +226,14 @@ public class OrderController {
         return ResponseEntity.ok(orders);
     }
 
-    /**
-     * Health check endpoint
-     * GET /api/orders/health
-     */
+    @Operation(
+            summary = "Health check",
+            description = "Simple health check endpoint to verify the service is running"
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Service is healthy",
+                    content = @Content(mediaType = "application/json"))
+    })
     @GetMapping("/health")
     public ResponseEntity<Map<String, String>> healthCheck() {
         Map<String, String> health = new HashMap<>();

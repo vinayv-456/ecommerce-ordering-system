@@ -2,6 +2,7 @@ package com.vv456.order_service.security;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -27,6 +28,23 @@ public class UserDetailsHelper implements UserDetails {
                 role,
                 "ACTIVE" // JWT authenticated users are considered active
         );
+    }
+
+    /**
+     * Extract user ID from Authentication object
+     */
+    public static Long getUserIdFromAuthentication(Authentication authentication) {
+        if (authentication == null || authentication.getPrincipal() == null) {
+            throw new IllegalArgumentException("Authentication is required");
+        }
+
+        Object principal = authentication.getPrincipal();
+        
+        if (principal instanceof UserDetailsHelper) {
+            return ((UserDetailsHelper) principal).getId();
+        }
+        
+        throw new IllegalArgumentException("Invalid authentication principal type");
     }
 
     @Override

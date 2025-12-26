@@ -3,6 +3,7 @@ package com.vv456.Inventory_service.controller;
 import com.vv456.Inventory_service.dto.CheckAndReserveRequest;
 import com.vv456.Inventory_service.dto.CheckAndReserveResponse;
 import com.vv456.Inventory_service.service.InventoryService;
+import com.vv456.Inventory_service.service.ProductService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.*;
 public class InventoryController {
 
     private final InventoryService inventoryService;
+    private final ProductService productService;
 
     @Operation(
             summary = "Check and reserve inventory",
@@ -99,5 +101,27 @@ public class InventoryController {
             @Parameter(description = "Quantity to confirm", required = true) @PathVariable Integer quantity) {
         inventoryService.confirmReservation(productId, quantity);
         return ResponseEntity.ok("Reservation confirmed successfully");
+    }
+
+    @Operation(
+            summary = "Check inventory availability",
+            description = "Checks if a product is available in the requested quantity without reserving it. Used by order-service for validation."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Availability check completed"
+            ),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "Unauthorized - Invalid or missing JWT token"
+            )
+    })
+    @PostMapping("/check")
+    public ResponseEntity<Boolean> checkAvailability(
+            @Parameter(description = "Product ID", required = true) @RequestParam Long productId,
+            @Parameter(description = "Quantity to check", required = true) @RequestParam Integer quantity) {
+        Boolean available = productService.checkAvailability(productId, quantity);
+        return ResponseEntity.ok(available);
     }
 }

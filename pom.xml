@@ -11,6 +11,7 @@
 
     <modules>
         <module>auth-service</module>
+        <module>cart-service</module>
         <!-- add: order-service, inventory-service, payment-service, etc. -->
     </modules>
 

@@ -204,6 +204,79 @@ services:
       retries: 3
       start_period: 60s
 
+  # Cart Service MongoDB
+  cart-mongodb:
+    image: mongo:7.0
+    container_name: cart-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: cart_service_db
+    volumes:
+      - cart-mongodb-data:/data/db
+    networks:
+      - ecommerce-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Cart Service Redis
+  cart-redis:
+    image: redis:7.2-alpine
+    container_name: cart-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - cart-redis-data:/data
+    networks:
+      - ecommerce-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Cart Service
+  cart-service:
+    build:
+      context: .
+      dockerfile: ./cart-service/Dockerfile
+    container_name: cart-service
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    env_file:
+      - .env
+    environment:
+      # Docker-specific configurations
+      SPRING_PROFILES_ACTIVE: docker
+      MONGODB_HOST: cart-mongodb
+      MONGODB_PORT: 27017
+      MONGODB_DATABASE: cart_service_db
+      REDIS_HOST: cart-redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET}
+      INVENTORY_SERVICE_URL: http://inventory-service:8083
+    depends_on:
+      cart-mongodb:
+        condition: service_healthy
+      cart-redis:
+        condition: service_healthy
+      inventory-service:
+        condition: service_healthy
+    networks:
+      - ecommerce-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8086/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
 networks:
   ecommerce-network:
     driver: bridge
@@ -216,4 +289,8 @@ volumes:
   payment-mysql-data:
     driver: local
   order-mysql-data:
+    driver: local
+  cart-mongodb-data:
+    driver: local
+  cart-redis-data:
     driver: local

@@ -1,8 +1,8 @@
-FROM openjdk:17-jdk-slim
+FROM eclipse-temurin:17-jdk-alpine
 
 WORKDIR /app
 
-COPY target/*.jar config-server.jar
+COPY config-server/target/*.jar config-server.jar
 COPY config-repo /app/config-repo
 
 EXPOSE 8888

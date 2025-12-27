@@ -1,8 +1,8 @@
-FROM openjdk:17-jdk-slim
+FROM eclipse-temurin:17-jdk-alpine
 
 WORKDIR /app
 
-COPY target/*.jar eureka-server.jar
+COPY eureka-server/target/*.jar eureka-server.jar
 
 EXPOSE 8761
 

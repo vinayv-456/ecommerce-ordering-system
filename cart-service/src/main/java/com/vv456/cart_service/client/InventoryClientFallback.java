@@ -15,25 +15,25 @@ public class InventoryClientFallback implements InventoryClient {
     @Override
     public InventoryCheckResponse checkProductAvailability(String productId) {
         log.warn("Inventory service is unavailable. Using fallback for product: {}", productId);
-        
+
         return InventoryCheckResponse.builder()
-            .productId(productId)
-            .productName("Product information unavailable")
-            .price(BigDecimal.ZERO)
-            .availableStock(0)
-            .available(false)
-            .build();
+                .id(Long.parseLong(productId))
+                .name("Product information unavailable")
+                .price(BigDecimal.ZERO)
+                .availableQuantity(0)
+                .reservedQuantity(0)
+                .build();
     }
 
     @Override
     public ReservationResponse reserveItems(ReservationRequest request) {
         log.warn("Inventory service is unavailable. Cannot reserve items for user: {}", request.getUserId());
-        
+
         return ReservationResponse.builder()
-            .userId(request.getUserId())
-            .success(false)
-            .message("Inventory service is currently unavailable. Please try again later.")
-            .build();
+                .userId(request.getUserId())
+                .success(false)
+                .message("Inventory service is currently unavailable. Please try again later.")
+                .build();
     }
 
     @Override
@@ -46,4 +46,3 @@ public class InventoryClientFallback implements InventoryClient {
         log.warn("Inventory service is unavailable. Cannot cancel reservation: {}", reservationId);
     }
 }
-

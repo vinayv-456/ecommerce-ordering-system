@@ -213,6 +213,8 @@ services:
       - "27017:27017"
     environment:
       MONGO_INITDB_DATABASE: cart_service_db
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-password}
     volumes:
       - cart-mongodb-data:/data/db
     networks:
@@ -252,14 +254,15 @@ services:
     env_file:
       - .env
     environment:
-      # Docker-specific configurations
       SPRING_PROFILES_ACTIVE: docker
       MONGODB_HOST: cart-mongodb
       MONGODB_PORT: 27017
       MONGODB_DATABASE: cart_service_db
+      MONGODB_USERNAME: root
+      MONGODB_PASSWORD: ${MONGO_ROOT_PASSWORD:-password}
       REDIS_HOST: cart-redis
       REDIS_PORT: 6379
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_SECRET: ${JWT_SECRET:-jwt_secret_key_123_jwt_secret_key_123}
       INVENTORY_SERVICE_URL: http://inventory-service:8083
     depends_on:
       cart-mongodb:

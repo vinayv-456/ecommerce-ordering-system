@@ -31,20 +31,20 @@ public class CartService {
         log.info("Getting cart for user: {}", userId);
 
         Cart cart = cartCacheRepository.getCart(userId)
-            .orElseGet(() -> {
-                Cart dbCart = cartRepository.findByUserId(userId)
-                    .orElseGet(() -> createNewCart(userId));
-                cartCacheRepository.saveCart(dbCart);
-                return dbCart;
-            });
+                .orElseGet(() -> {
+                    Cart dbCart = cartRepository.findByUserId(userId)
+                            .orElseGet(() -> createNewCart(userId));
+                    cartCacheRepository.saveCart(dbCart);
+                    return dbCart;
+                });
 
         return toCartResponse(cart, "Cart retrieved successfully");
     }
 
     @Transactional
     public CartResponse addItemToCart(String userId, AddToCartRequest request) {
-        log.info("Adding item to cart. User: {}, Product: {}, Quantity: {}", 
-            userId, request.getProductId(), request.getQuantity());
+        log.info("Adding item to cart. User: {}, Product: {}, Quantity: {}",
+                userId, request.getProductId(), request.getQuantity());
 
         InventoryCheckResponse productInfo;
         try {
@@ -60,24 +60,23 @@ public class CartService {
 
         if (productInfo.getAvailableStock() < request.getQuantity()) {
             throw new InsufficientStockException(
-                String.format("Only %d units available", productInfo.getAvailableStock()),
-                productInfo.getAvailableStock()
-            );
+                    String.format("Only %d units available", productInfo.getAvailableStock()),
+                    productInfo.getAvailableStock());
         }
 
         Cart cart = cartRepository.findByUserId(userId)
-            .orElseGet(() -> createNewCart(userId));
+                .orElseGet(() -> createNewCart(userId));
 
         CartItem cartItem = CartItem.builder()
-            .productId(request.getProductId())
-            .productName(productInfo.getProductName())
-            .price(productInfo.getPrice())
-            .quantity(request.getQuantity())
-            .imageUrl(productInfo.getImageUrl())
-            .addedAt(LocalDateTime.now())
-            .available(true)
-            .availableStock(productInfo.getAvailableStock())
-            .build();
+                .productId(request.getProductId())
+                .productName(productInfo.getProductName())
+                .price(productInfo.getPrice())
+                .quantity(request.getQuantity())
+                .imageUrl(productInfo.getImageUrl())
+                .addedAt(LocalDateTime.now())
+                .available(true)
+                .availableStock(productInfo.getAvailableStock())
+                .build();
 
         cart.addItem(cartItem);
         cart.setExpiresAt(LocalDateTime.now().plusDays(30));
@@ -91,31 +90,30 @@ public class CartService {
 
     @Transactional
     public CartResponse updateCartItem(String userId, String productId, UpdateCartItemRequest request) {
-        log.info("Updating cart item. User: {}, Product: {}, New Quantity: {}", 
-            userId, productId, request.getQuantity());
+        log.info("Updating cart item. User: {}, Product: {}, New Quantity: {}",
+                userId, productId, request.getQuantity());
 
         Cart cart = cartRepository.findByUserId(userId)
-            .orElseThrow(() -> new CartNotFoundException("Cart not found for user: " + userId));
+                .orElseThrow(() -> new CartNotFoundException("Cart not found for user: " + userId));
 
         boolean productExists = cart.getItems().stream()
-            .anyMatch(item -> item.getProductId().equals(productId));
-        
+                .anyMatch(item -> item.getProductId().equals(productId));
+
         if (!productExists) {
             throw new ProductNotAvailableException("Product not found in cart");
         }
 
         try {
             InventoryCheckResponse productInfo = inventoryClient.checkProductAvailability(productId);
-            
+
             if (!productInfo.getAvailable()) {
                 throw new ProductNotAvailableException("Product is no longer available");
             }
-            
+
             if (productInfo.getAvailableStock() < request.getQuantity()) {
                 throw new InsufficientStockException(
-                    String.format("Only %d units available", productInfo.getAvailableStock()),
-                    productInfo.getAvailableStock()
-                );
+                        String.format("Only %d units available", productInfo.getAvailableStock()),
+                        productInfo.getAvailableStock());
             }
         } catch (FeignException e) {
             log.warn("Inventory service unavailable. Updating cart optimistically.", e);
@@ -135,7 +133,7 @@ public class CartService {
         log.info("Removing item from cart. User: {}, Product: {}", userId, productId);
 
         Cart cart = cartRepository.findByUserId(userId)
-            .orElseThrow(() -> new CartNotFoundException("Cart not found for user: " + userId));
+                .orElseThrow(() -> new CartNotFoundException("Cart not found for user: " + userId));
 
         cart.removeItem(productId);
 
@@ -151,7 +149,7 @@ public class CartService {
         log.info("Clearing cart for user: {}", userId);
 
         Cart cart = cartRepository.findByUserId(userId)
-            .orElseThrow(() -> new CartNotFoundException("Cart not found for user: " + userId));
+                .orElseThrow(() -> new CartNotFoundException("Cart not found for user: " + userId));
 
         cart.clearCart();
         cartRepository.save(cart);
@@ -164,23 +162,23 @@ public class CartService {
         log.info("Reserving cart items for user: {}", userId);
 
         Cart cart = cartRepository.findByUserId(userId)
-            .orElseThrow(() -> new CartNotFoundException("Cart not found for user: " + userId));
+                .orElseThrow(() -> new CartNotFoundException("Cart not found for user: " + userId));
 
         if (cart.getItems().isEmpty()) {
             throw new ProductNotAvailableException("Cart is empty");
         }
 
         List<ReservationRequest.ReservationItem> reservationItems = cart.getItems().stream()
-            .map(item -> ReservationRequest.ReservationItem.builder()
-                .productId(item.getProductId())
-                .quantity(item.getQuantity())
-                .build())
-            .collect(Collectors.toList());
+                .map(item -> ReservationRequest.ReservationItem.builder()
+                        .productId(item.getProductId())
+                        .quantity(item.getQuantity())
+                        .build())
+                .collect(Collectors.toList());
 
         ReservationRequest request = ReservationRequest.builder()
-            .userId(userId)
-            .items(reservationItems)
-            .build();
+                .userId(userId)
+                .items(reservationItems)
+                .build();
 
         try {
             return inventoryClient.reserveItems(request);
@@ -194,27 +192,27 @@ public class CartService {
         log.info("Validating cart for user: {}", userId);
 
         Cart cart = cartRepository.findByUserId(userId)
-            .orElseThrow(() -> new CartNotFoundException("Cart not found for user: " + userId));
+                .orElseThrow(() -> new CartNotFoundException("Cart not found for user: " + userId));
 
         boolean cartModified = false;
 
         for (CartItem item : cart.getItems()) {
             try {
                 InventoryCheckResponse productInfo = inventoryClient.checkProductAvailability(item.getProductId());
-                
+
                 item.setAvailable(productInfo.getAvailable());
                 item.setAvailableStock(productInfo.getAvailableStock());
-                
+
                 if (!item.getPrice().equals(productInfo.getPrice())) {
                     item.setPrice(productInfo.getPrice());
                     cartModified = true;
                 }
-                
+
                 if (item.getQuantity() > productInfo.getAvailableStock()) {
                     item.setQuantity(productInfo.getAvailableStock());
                     cartModified = true;
                 }
-                
+
             } catch (FeignException e) {
                 log.warn("Failed to validate product: {}", item.getProductId(), e);
                 item.setAvailable(false);
@@ -222,7 +220,8 @@ public class CartService {
         }
 
         if (cartModified) {
-            cart.getItems().forEach(item -> cart.updateItemQuantity(item.getProductId(), item.getQuantity()));
+            Cart finalCart = cart;
+            cart.getItems().forEach(item -> finalCart.updateItemQuantity(item.getProductId(), item.getQuantity()));
             cart = cartRepository.save(cart);
             cartCacheRepository.saveCart(cart);
         }
@@ -232,27 +231,26 @@ public class CartService {
 
     private Cart createNewCart(String userId) {
         log.info("Creating new cart for user: {}", userId);
-        
+
         Cart cart = Cart.builder()
-            .userId(userId)
-            .items(new ArrayList<>())
-            .expiresAt(LocalDateTime.now().plusDays(30))
-            .build();
-        
+                .userId(userId)
+                .items(new ArrayList<>())
+                .expiresAt(LocalDateTime.now().plusDays(30))
+                .build();
+
         return cartRepository.save(cart);
     }
 
     private CartResponse toCartResponse(Cart cart, String message) {
         return CartResponse.builder()
-            .cartId(cart.getId())
-            .userId(cart.getUserId())
-            .items(cart.getItems())
-            .totalPrice(cart.getTotalPrice())
-            .totalItems(cart.getTotalItems())
-            .createdAt(cart.getCreatedAt())
-            .updatedAt(cart.getUpdatedAt())
-            .message(message)
-            .build();
+                .cartId(cart.getId())
+                .userId(cart.getUserId())
+                .items(cart.getItems())
+                .totalPrice(cart.getTotalPrice())
+                .totalItems(cart.getTotalItems())
+                .createdAt(cart.getCreatedAt())
+                .updatedAt(cart.getUpdatedAt())
+                .message(message)
+                .build();
     }
 }
-

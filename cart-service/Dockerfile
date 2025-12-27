@@ -1,16 +1,16 @@
 FROM maven:3.9.5-eclipse-temurin-17 AS build
-WORKDIR /app
+WORKDIR /build
 
-COPY pom.xml .
-COPY cart-service/pom.xml cart-service/
-COPY cart-service/src cart-service/src
+COPY pom.xml ./pom.xml
+COPY cart-service/pom.xml ./cart-service/pom.xml
+COPY cart-service/src ./cart-service/src
 
-RUN mvn clean package -pl cart-service -am -DskipTests
+RUN cd cart-service && mvn clean package -DskipTests -B
 
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 
-COPY --from=build /app/cart-service/target/*.jar app.jar
+COPY --from=build /build/cart-service/target/*.jar app.jar
 
 EXPOSE 8086
 

@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @Slf4j
 @Tag(name = "Cart", description = "Cart management APIs")
-@SecurityRequirement(name = "Bearer Authentication")
 public class CartController {
 
     private final CartService cartService;
@@ -28,7 +27,7 @@ public class CartController {
     public ResponseEntity<CartResponse> getCart(Authentication authentication) {
         String userId = authentication.getName();
         log.info("GET /api/cart - User: {}", userId);
-        
+
         CartResponse response = cartService.getCart(userId);
         return ResponseEntity.ok(response);
     }
@@ -40,7 +39,7 @@ public class CartController {
             Authentication authentication) {
         String userId = authentication.getName();
         log.info("POST /api/cart/items - User: {}, Request: {}", userId, request);
-        
+
         CartResponse response = cartService.addItemToCart(userId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -53,7 +52,7 @@ public class CartController {
             Authentication authentication) {
         String userId = authentication.getName();
         log.info("PUT /api/cart/items/{} - User: {}, Request: {}", productId, userId, request);
-        
+
         CartResponse response = cartService.updateCartItem(userId, productId, request);
         return ResponseEntity.ok(response);
     }
@@ -65,7 +64,7 @@ public class CartController {
             Authentication authentication) {
         String userId = authentication.getName();
         log.info("DELETE /api/cart/items/{} - User: {}", productId, userId);
-        
+
         CartResponse response = cartService.removeCartItem(userId, productId);
         return ResponseEntity.ok(response);
     }
@@ -75,7 +74,7 @@ public class CartController {
     public ResponseEntity<Void> clearCart(Authentication authentication) {
         String userId = authentication.getName();
         log.info("DELETE /api/cart - User: {}", userId);
-        
+
         cartService.clearCart(userId);
         return ResponseEntity.noContent().build();
     }
@@ -85,7 +84,7 @@ public class CartController {
     public ResponseEntity<CartResponse> validateCart(Authentication authentication) {
         String userId = authentication.getName();
         log.info("POST /api/cart/validate - User: {}", userId);
-        
+
         CartResponse response = cartService.validateCart(userId);
         return ResponseEntity.ok(response);
     }
@@ -95,7 +94,7 @@ public class CartController {
     public ResponseEntity<ReservationResponse> reserveCartItems(Authentication authentication) {
         String userId = authentication.getName();
         log.info("POST /api/cart/reserve - User: {}", userId);
-        
+
         ReservationResponse response = cartService.reserveCartItems(userId);
         return ResponseEntity.ok(response);
     }
@@ -106,4 +105,3 @@ public class CartController {
         return ResponseEntity.ok("Cart Service is running!");
     }
 }
-

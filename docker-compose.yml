@@ -1,6 +1,21 @@
 version: '3.8'
 
 services:
+  # Zipkin - Distributed Tracing
+  zipkin:
+    image: openzipkin/zipkin:latest
+    container_name: zipkin
+    restart: unless-stopped
+    ports:
+      - "9411:9411"
+    networks:
+      - ecommerce-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9411/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # Auth Service Database
   auth-mysql:
     image: mysql:8.0
@@ -38,7 +53,12 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://auth-mysql:3306/auth_service_db?useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      # Tracing
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 1.0
     depends_on:
+      zipkin:
+        condition: service_healthy
       auth-mysql:
         condition: service_healthy
     networks:
@@ -85,7 +105,12 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://inventory-mysql:3306/inventory_service_db?useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      # Tracing
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 1.0
     depends_on:
+      zipkin:
+        condition: service_healthy
       inventory-mysql:
         condition: service_healthy
     networks:
@@ -134,7 +159,12 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://payment-mysql:3306/payment_service_db?useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      # Tracing
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 1.0
     depends_on:
+      zipkin:
+        condition: service_healthy
       payment-mysql:
         condition: service_healthy
     networks:
@@ -186,7 +216,12 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       INVENTORY_SERVICE_URL: http://inventory-service:8083
       PAYMENT_SERVICE_URL: http://payment-service:8085
+      # Tracing
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 1.0
     depends_on:
+      zipkin:
+        condition: service_healthy
       order-mysql:
         condition: service_healthy
       auth-service:
@@ -264,7 +299,12 @@ services:
       REDIS_PORT: 6379
       JWT_SECRET: ${JWT_SECRET:-jwt_secret_key_123_jwt_secret_key_123}
       INVENTORY_SERVICE_URL: http://inventory-service:8083
+      # Tracing
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 1.0
     depends_on:
+      zipkin:
+        condition: service_healthy
       cart-mongodb:
         condition: service_healthy
       cart-redis:

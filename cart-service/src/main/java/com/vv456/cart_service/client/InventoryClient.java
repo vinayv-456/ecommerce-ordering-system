@@ -6,11 +6,7 @@ import com.vv456.cart_service.dto.ReservationResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.*;
 
-@FeignClient(
-    name = "inventory-service",
-    url = "${inventory.service.url}",
-    fallback = InventoryClientFallback.class
-)
+@FeignClient(name = "inventory-service", fallback = InventoryClientFallback.class)
 public interface InventoryClient {
 
     @GetMapping("/api/products/{productId}")
@@ -25,4 +21,3 @@ public interface InventoryClient {
     @DeleteMapping("/api/inventory/reserve/{reservationId}")
     void cancelReservation(@PathVariable("reservationId") String reservationId);
 }
-

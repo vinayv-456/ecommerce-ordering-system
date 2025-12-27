@@ -7,11 +7,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 
 import java.util.Map;
 
-@FeignClient(name = "payment-service", url = "${payment.service.url}")
+@FeignClient(name = "payment-service")
 public interface PaymentServiceClient {
 
     @PostMapping("/api/payments")
     Map<String, Object> processPayment(@RequestBody ProcessPaymentRequest request);
 }
-
-

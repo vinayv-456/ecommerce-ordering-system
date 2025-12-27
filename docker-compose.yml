@@ -1,6 +1,23 @@
 version: '3.8'
 
 services:
+  # Eureka Server - Service Discovery
+  eureka-server:
+    build:
+      context: .
+      dockerfile: ./eureka-server/Dockerfile
+    container_name: eureka-server
+    restart: unless-stopped
+    ports:
+      - "8761:8761"
+    networks:
+      - ecommerce-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8761/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # Zipkin - Distributed Tracing
   zipkin:
     image: openzipkin/zipkin:latest
@@ -57,6 +74,8 @@ services:
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
       MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 1.0
     depends_on:
+      eureka-server:
+        condition: service_healthy
       zipkin:
         condition: service_healthy
       auth-mysql:
@@ -105,10 +124,13 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://inventory-mysql:3306/inventory_service_db?useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
       # Tracing
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
       MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 1.0
     depends_on:
+      eureka-server:
+        condition: service_healthy
       zipkin:
         condition: service_healthy
       inventory-mysql:
@@ -163,6 +185,8 @@ services:
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
       MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 1.0
     depends_on:
+      eureka-server:
+        condition: service_healthy
       zipkin:
         condition: service_healthy
       payment-mysql:
@@ -214,12 +238,12 @@ services:
       DB_USERNAME: root
       DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
-      INVENTORY_SERVICE_URL: http://inventory-service:8083
-      PAYMENT_SERVICE_URL: http://payment-service:8085
       # Tracing
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
       MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 1.0
     depends_on:
+      eureka-server:
+        condition: service_healthy
       zipkin:
         condition: service_healthy
       order-mysql:
@@ -298,11 +322,12 @@ services:
       REDIS_HOST: cart-redis
       REDIS_PORT: 6379
       JWT_SECRET: ${JWT_SECRET:-jwt_secret_key_123_jwt_secret_key_123}
-      INVENTORY_SERVICE_URL: http://inventory-service:8083
       # Tracing
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
       MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 1.0
     depends_on:
+      eureka-server:
+        condition: service_healthy
       zipkin:
         condition: service_healthy
       cart-mongodb:

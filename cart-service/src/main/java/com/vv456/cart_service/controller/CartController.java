@@ -3,6 +3,7 @@ package com.vv456.cart_service.controller;
 import com.vv456.cart_service.dto.*;
 import com.vv456.cart_service.service.CartService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -47,7 +48,7 @@ public class CartController {
     @PutMapping("/items/{productId}")
     @Operation(summary = "Update cart item", description = "Update the quantity of a cart item")
     public ResponseEntity<CartResponse> updateCartItem(
-            @PathVariable String productId,
+            @Parameter(description = "Product ID", required = true) @PathVariable("productId") String productId,
             @Valid @RequestBody UpdateCartItemRequest request,
             Authentication authentication) {
         String userId = authentication.getName();
@@ -60,7 +61,7 @@ public class CartController {
     @DeleteMapping("/items/{productId}")
     @Operation(summary = "Remove cart item", description = "Remove a product from the cart")
     public ResponseEntity<CartResponse> removeCartItem(
-            @PathVariable String productId,
+            @Parameter(description = "Product ID", required = true) @PathVariable("productId") String productId,
             Authentication authentication) {
         String userId = authentication.getName();
         log.info("DELETE /api/cart/items/{} - User: {}", productId, userId);

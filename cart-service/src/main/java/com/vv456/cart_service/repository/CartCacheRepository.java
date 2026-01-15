@@ -1,5 +1,6 @@
 package com.vv456.cart_service.repository;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vv456.cart_service.model.Cart;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -7,6 +8,7 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.Optional;
 
 @Repository
@@ -15,7 +17,8 @@ import java.util.Optional;
 public class CartCacheRepository {
 
     private final RedisTemplate<String, Object> redisTemplate;
-    
+    private final ObjectMapper objectMapper;
+
     private static final String CART_CACHE_PREFIX = "cart:";
     private static final Duration CACHE_TTL = Duration.ofMinutes(15);
 
@@ -32,10 +35,21 @@ public class CartCacheRepository {
     public Optional<Cart> getCart(String userId) {
         try {
             String key = generateKey(userId);
-            Object cart = redisTemplate.opsForValue().get(key);
-            if (cart != null) {
+            Object cartObj = redisTemplate.opsForValue().get(key);
+            if (cartObj != null) {
                 log.info("Cart cache hit for user: {}", userId);
-                return Optional.of((Cart) cart);
+                // Handle deserialization - GenericJackson2JsonRedisSerializer returns
+                // LinkedHashMap
+                if (cartObj instanceof Cart) {
+                    return Optional.of((Cart) cartObj);
+                } else if (cartObj instanceof LinkedHashMap) {
+                    // Convert LinkedHashMap to Cart using ObjectMapper
+                    Cart cart = objectMapper.convertValue(cartObj, Cart.class);
+                    return Optional.of(cart);
+                } else {
+                    log.warn("Unexpected cart object type: {} for user: {}", cartObj.getClass(), userId);
+                    return Optional.empty();
+                }
             }
             log.info("Cart cache miss for user: {}", userId);
         } catch (Exception e) {
@@ -68,4 +82,3 @@ public class CartCacheRepository {
         return CART_CACHE_PREFIX + userId;
     }
 }
-

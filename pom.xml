@@ -10,8 +10,14 @@
     <packaging>pom</packaging>
 
     <modules>
+        <module>eureka-server</module>
+        <module>config-server</module>
+        <module>api-gateway</module>
         <module>auth-service</module>
-        <!-- add: order-service, inventory-service, payment-service, etc. -->
+        <module>cart-service</module>
+        <module>Inventory-service</module>
+        <module>order-service</module>
+        <module>payment-service</module>
     </modules>
 
     <properties>
@@ -21,6 +27,7 @@
         <spring.boot.maven.plugin.version>3.2.0</spring.boot.maven.plugin.version>
         <spring.boot.dependencies.version>3.2.0</spring.boot.dependencies.version>
         <spring.cloud-version>2023.0.0</spring.cloud-version>
+        <micrometer-tracing.version>1.2.0</micrometer-tracing.version>
     </properties>
 
     <dependencyManagement>
@@ -38,6 +45,14 @@
                 <version>${spring.cloud-version}</version>
                 <scope>import</scope>
                 <type>pom</type>
+            </dependency>
+            <!-- Micrometer Tracing BOM -->
+            <dependency>
+                <groupId>io.micrometer</groupId>
+                <artifactId>micrometer-tracing-bom</artifactId>
+                <version>${micrometer-tracing.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
         </dependencies>
     </dependencyManagement>

@@ -1,5 +1,7 @@
 package com.vv456.Inventory_service.controller;
 
+import com.vv456.Inventory_service.dto.BatchAvailabilityCheckRequest;
+import com.vv456.Inventory_service.dto.BatchAvailabilityCheckResponse;
 import com.vv456.Inventory_service.dto.CheckAndReserveRequest;
 import com.vv456.Inventory_service.dto.CheckAndReserveResponse;
 import com.vv456.Inventory_service.dto.ReserveInventoryRequest;
@@ -111,5 +113,17 @@ public class InventoryController {
                         @Parameter(description = "Quantity to check", required = true) @RequestParam("quantity") Integer quantity) {
                 Boolean available = productService.checkAvailability(productId, quantity);
                 return ResponseEntity.ok(available);
+        }
+
+        @Operation(summary = "Batch check inventory availability", description = "Checks availability for multiple products in a single request. Used by order-service for efficient batch validation.")
+        @ApiResponses(value = {
+                        @ApiResponse(responseCode = "200", description = "Batch availability check completed", content = @Content(schema = @Schema(implementation = BatchAvailabilityCheckResponse.class))),
+                        @ApiResponse(responseCode = "401", description = "Unauthorized - Invalid or missing JWT token")
+        })
+        @PostMapping("/check/batch")
+        public ResponseEntity<BatchAvailabilityCheckResponse> checkBatchAvailability(
+                        @RequestBody BatchAvailabilityCheckRequest request) {
+                BatchAvailabilityCheckResponse response = productService.checkBatchAvailability(request);
+                return ResponseEntity.ok(response);
         }
 }

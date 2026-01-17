@@ -13,7 +13,7 @@ import java.util.Map;
 @RequestMapping("/fallback")
 public class FallbackController {
 
-    @GetMapping("/auth")
+    @RequestMapping("/auth")
     public ResponseEntity<Map<String, String>> authServiceFallback() {
         Map<String, String> response = new HashMap<>();
         response.put("message", "Auth Service is currently unavailable. Please try again later.");
@@ -21,7 +21,7 @@ public class FallbackController {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(response);
     }
 
-    @GetMapping("/inventory")
+    @RequestMapping("/inventory")
     public ResponseEntity<Map<String, String>> inventoryServiceFallback() {
         Map<String, String> response = new HashMap<>();
         response.put("message", "Inventory Service is currently unavailable. Please try again later.");
@@ -29,7 +29,7 @@ public class FallbackController {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(response);
     }
 
-    @GetMapping("/order")
+    @RequestMapping("/order")
     public ResponseEntity<Map<String, String>> orderServiceFallback() {
         Map<String, String> response = new HashMap<>();
         response.put("message", "Order Service is currently unavailable. Please try again later.");
@@ -37,7 +37,7 @@ public class FallbackController {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(response);
     }
 
-    @GetMapping("/payment")
+    @RequestMapping("/payment")
     public ResponseEntity<Map<String, String>> paymentServiceFallback() {
         Map<String, String> response = new HashMap<>();
         response.put("message", "Payment Service is currently unavailable. Please try again later.");
@@ -45,7 +45,7 @@ public class FallbackController {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(response);
     }
 
-    @GetMapping("/cart")
+    @RequestMapping("/cart")
     public ResponseEntity<Map<String, String>> cartServiceFallback() {
         Map<String, String> response = new HashMap<>();
         response.put("message", "Cart Service is currently unavailable. Please try again later.");

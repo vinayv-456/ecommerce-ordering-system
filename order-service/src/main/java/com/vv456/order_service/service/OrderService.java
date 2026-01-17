@@ -40,22 +40,59 @@ public class OrderService {
         BigDecimal totalAmount = BigDecimal.ZERO;
         boolean allAvailable = true;
 
-        for (OrderItemRequest itemRequest : request.getItems()) {
-            try {
-                ProductResponse product = inventoryServiceClient.getProduct(itemRequest.getProductId());
-                Boolean available = inventoryServiceClient.checkAvailability(
-                        itemRequest.getProductId(),
-                        itemRequest.getQuantity()
-                );
+        try {
+            // Batch fetch products
+            List<Long> productIds = request.getItems().stream()
+                    .map(OrderItemRequest::getProductId)
+                    .collect(Collectors.toList());
+
+            BatchProductRequest batchProductRequest = BatchProductRequest.builder()
+                    .productIds(productIds)
+                    .build();
+
+            List<ProductResponse> products = inventoryServiceClient.getProductsByIds(batchProductRequest);
+            Map<Long, ProductResponse> productMap = products.stream()
+                    .collect(Collectors.toMap(ProductResponse::getId, p -> p));
+
+            // Batch check availability
+            List<BatchAvailabilityCheckRequest.AvailabilityItem> availabilityItems = request.getItems().stream()
+                    .map(item -> BatchAvailabilityCheckRequest.AvailabilityItem.builder()
+                            .productId(item.getProductId())
+                            .quantity(item.getQuantity())
+                            .build())
+                    .collect(Collectors.toList());
+
+            BatchAvailabilityCheckRequest batchAvailabilityRequest = BatchAvailabilityCheckRequest.builder()
+                    .items(availabilityItems)
+                    .build();
+
+            BatchAvailabilityCheckResponse availabilityResponse = inventoryServiceClient
+                    .checkBatchAvailability(batchAvailabilityRequest);
+            Map<Long, Boolean> availabilityMap = availabilityResponse.getAvailability();
+
+            // Process results
+            for (OrderItemRequest itemRequest : request.getItems()) {
+                ProductResponse product = productMap.get(itemRequest.getProductId());
+                Boolean available = availabilityMap.get(itemRequest.getProductId());
 
                 Map<String, Object> itemValidation = new HashMap<>();
                 itemValidation.put("productId", itemRequest.getProductId());
-                itemValidation.put("productName", product.getName());
-                itemValidation.put("requestedQuantity", itemRequest.getQuantity());
-                itemValidation.put("available", available);
-                itemValidation.put("price", product.getPrice());
 
-                if (available) {
+                if (product != null) {
+                    itemValidation.put("productName", product.getName());
+                    itemValidation.put("price", product.getPrice());
+                } else {
+                    allAvailable = false;
+                    itemValidation.put("available", false);
+                    itemValidation.put("message", "Product not found");
+                    validations.add(itemValidation);
+                    continue;
+                }
+
+                itemValidation.put("requestedQuantity", itemRequest.getQuantity());
+                itemValidation.put("available", available != null ? available : false);
+
+                if (Boolean.TRUE.equals(available)) {
                     BigDecimal subtotal = product.getPrice()
                             .multiply(BigDecimal.valueOf(itemRequest.getQuantity()));
                     itemValidation.put("subtotal", subtotal);
@@ -66,11 +103,14 @@ public class OrderService {
                 }
 
                 validations.add(itemValidation);
+            }
 
-            } catch (Exception e) {
-                log.error("Failed to validate product {}: {}", itemRequest.getProductId(), e.getMessage());
-                allAvailable = false;
-                
+        } catch (Exception e) {
+            log.error("Failed to validate order items: {}", e.getMessage(), e);
+            allAvailable = false;
+
+            // Create error validations for all items
+            for (OrderItemRequest itemRequest : request.getItems()) {
                 Map<String, Object> itemValidation = new HashMap<>();
                 itemValidation.put("productId", itemRequest.getProductId());
                 itemValidation.put("available", false);
@@ -101,39 +141,73 @@ public class OrderService {
     public OrderResponse createOrder(CreateOrderRequest request, Long userId) {
         log.info("Creating order for user: {}", userId);
 
-        // Step 1: Validate all items and get product details
-        List<ProductResponse> products = new ArrayList<>();
+        // Step 1: Validate all items and get product details (batch operation)
+        List<Long> productIds = request.getItems().stream()
+                .map(OrderItemRequest::getProductId)
+                .collect(Collectors.toList());
+
+        List<ProductResponse> products;
+        try {
+            BatchProductRequest batchProductRequest = BatchProductRequest.builder()
+                    .productIds(productIds)
+                    .build();
+            products = inventoryServiceClient.getProductsByIds(batchProductRequest);
+        } catch (Exception e) {
+            log.error("Failed to fetch products: {}", e.getMessage());
+            throw new OrderException("Failed to fetch products: " + e.getMessage(), e);
+        }
+
+        // Create product map for quick lookup
+        Map<Long, ProductResponse> productMap = products.stream()
+                .collect(Collectors.toMap(ProductResponse::getId, p -> p));
+
+        // Verify all products were found
         for (OrderItemRequest itemRequest : request.getItems()) {
-            try {
-                ProductResponse product = inventoryServiceClient.getProduct(itemRequest.getProductId());
-                products.add(product);
-                
-                // Check inventory availability
-                Boolean available = inventoryServiceClient.checkAvailability(
-                        itemRequest.getProductId(), 
-                        itemRequest.getQuantity()
-                );
-                
-                if (!available) {
-                    throw new InsufficientInventoryException(itemRequest.getProductId(), itemRequest.getQuantity());
-                }
-            } catch (Exception e) {
-                log.error("Failed to validate product {}: {}", itemRequest.getProductId(), e.getMessage());
-                throw new OrderException("Failed to validate product: " + e.getMessage(), e);
+            if (!productMap.containsKey(itemRequest.getProductId())) {
+                throw new OrderException("Product not found: " + itemRequest.getProductId());
+            }
+        }
+
+        // Step 1b: Batch check inventory availability
+        List<BatchAvailabilityCheckRequest.AvailabilityItem> availabilityItems = request.getItems().stream()
+                .map(item -> BatchAvailabilityCheckRequest.AvailabilityItem.builder()
+                        .productId(item.getProductId())
+                        .quantity(item.getQuantity())
+                        .build())
+                .collect(Collectors.toList());
+
+        BatchAvailabilityCheckRequest batchAvailabilityRequest = BatchAvailabilityCheckRequest.builder()
+                .items(availabilityItems)
+                .build();
+
+        BatchAvailabilityCheckResponse availabilityResponse;
+        try {
+            availabilityResponse = inventoryServiceClient.checkBatchAvailability(batchAvailabilityRequest);
+        } catch (Exception e) {
+            log.error("Failed to check availability: {}", e.getMessage());
+            throw new OrderException("Failed to check availability: " + e.getMessage(), e);
+        }
+
+        Map<Long, Boolean> availabilityMap = availabilityResponse.getAvailability();
+
+        // Validate all items are available
+        for (OrderItemRequest itemRequest : request.getItems()) {
+            Boolean available = availabilityMap.get(itemRequest.getProductId());
+            if (available == null || !available) {
+                throw new InsufficientInventoryException(itemRequest.getProductId(), itemRequest.getQuantity());
             }
         }
 
         // Step 2: Calculate total amount
         BigDecimal totalAmount = BigDecimal.ZERO;
         List<OrderItem> orderItems = new ArrayList<>();
-        
-        for (int i = 0; i < request.getItems().size(); i++) {
-            OrderItemRequest itemRequest = request.getItems().get(i);
-            ProductResponse product = products.get(i);
-            
+
+        for (OrderItemRequest itemRequest : request.getItems()) {
+            ProductResponse product = productMap.get(itemRequest.getProductId());
+
             BigDecimal subtotal = product.getPrice().multiply(BigDecimal.valueOf(itemRequest.getQuantity()));
             totalAmount = totalAmount.add(subtotal);
-            
+
             OrderItem orderItem = OrderItem.builder()
                     .productId(product.getId())
                     .productName(product.getName())
@@ -141,7 +215,7 @@ public class OrderService {
                     .price(product.getPrice())
                     .subtotal(subtotal)
                     .build();
-            
+
             orderItems.add(orderItem);
         }
 
@@ -164,7 +238,7 @@ public class OrderService {
         try {
             ReserveInventoryRequest reserveRequest = buildReserveInventoryRequest(savedOrder);
             Boolean reserved = inventoryServiceClient.reserveInventory(reserveRequest);
-            
+
             if (!reserved) {
                 // Rollback: Delete the order
                 orderRepository.delete(savedOrder);
@@ -219,19 +293,18 @@ public class OrderService {
         try {
             // Call payment service
             var paymentResponse = paymentServiceClient.processPayment(paymentRequest);
-            
+
             // Extract payment ID and status
             Object paymentIdObj = paymentResponse.get("id");
             Object statusObj = paymentResponse.get("status");
-            
+
             if (paymentIdObj == null || statusObj == null) {
                 throw new PaymentFailedException("Invalid payment response");
             }
 
-            Long paymentId = paymentIdObj instanceof Number ? 
-                    ((Number) paymentIdObj).longValue() : 
-                    Long.parseLong(paymentIdObj.toString());
-            
+            Long paymentId = paymentIdObj instanceof Number ? ((Number) paymentIdObj).longValue()
+                    : Long.parseLong(paymentIdObj.toString());
+
             String status = statusObj.toString();
 
             if ("SUCCESS".equals(status) || "COMPLETED".equals(status)) {
@@ -239,7 +312,7 @@ public class OrderService {
                 order.setStatus(OrderStatus.CONFIRMED);
                 order.setPaymentId(paymentId);
                 Order updatedOrder = orderRepository.save(order);
-                
+
                 log.info("Payment successful for order: {}. Payment ID: {}", orderId, paymentId);
                 return mapToOrderResponse(updatedOrder);
             } else {
@@ -410,5 +483,3 @@ public class OrderService {
         throw new PaymentFailedException("Payment service is temporarily unavailable. Please try again later.", e);
     }
 }
-
-

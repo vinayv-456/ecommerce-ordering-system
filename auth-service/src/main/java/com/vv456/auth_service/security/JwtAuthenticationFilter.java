@@ -50,7 +50,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                         userDetails,
-                        null,
+                        jwt, // Store JWT token as credentials for Feign interceptor propagation
                         userDetails.getAuthorities());
 
                 authentication.setDetails(

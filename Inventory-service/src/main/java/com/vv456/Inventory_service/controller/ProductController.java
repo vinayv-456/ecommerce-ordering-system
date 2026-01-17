@@ -1,5 +1,6 @@
 package com.vv456.Inventory_service.controller;
 
+import com.vv456.Inventory_service.dto.BatchProductRequest;
 import com.vv456.Inventory_service.dto.ProductListResponse;
 import com.vv456.Inventory_service.dto.ProductResponse;
 import com.vv456.Inventory_service.service.ProductService;
@@ -73,5 +74,17 @@ public class ProductController {
                         log.error("Product not found: {}", productId);
                         return ResponseEntity.notFound().build();
                 }
+        }
+
+        @Operation(summary = "Get multiple products by IDs", description = "Retrieves detailed information about multiple products by their IDs in a single request. Used for batch operations.")
+        @ApiResponses(value = {
+                        @ApiResponse(responseCode = "200", description = "Products retrieved successfully", content = @Content(schema = @Schema(implementation = ProductResponse.class)))
+        })
+        @PostMapping("/batch")
+        public ResponseEntity<List<ProductResponse>> getProductsByIds(
+                        @RequestBody BatchProductRequest request) {
+                log.info("Get products by IDs batch request: {}", request.getProductIds());
+                List<ProductResponse> products = productService.getProductsByIds(request.getProductIds());
+                return ResponseEntity.ok(products);
         }
 }

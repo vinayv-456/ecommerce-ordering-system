@@ -16,6 +16,36 @@ public class GatewayConfig {
         public RouteLocator customRouteLocator(RouteLocatorBuilder builder) {
                 log.info("GatewayConfig - Building RouteLocator with custom routes");
                 return builder.routes()
+                                // Swagger UI / OpenAPI docs for each service (strip service-id prefix so
+                                // backends get /swagger-ui/** and /v3/api-docs/**)
+                                .route("auth-service-swagger", r -> r
+                                                .path("/auth-service/swagger-ui.html", "/auth-service/swagger-ui/**",
+                                                                "/auth-service/v3/api-docs/**")
+                                                .filters(f -> f.stripPrefix(1))
+                                                .uri("lb://auth-service"))
+                                .route("order-service-swagger", r -> r
+                                                .path("/order-service/swagger-ui.html", "/order-service/swagger-ui/**",
+                                                                "/order-service/v3/api-docs/**")
+                                                .filters(f -> f.stripPrefix(1))
+                                                .uri("lb://order-service"))
+                                .route("cart-service-swagger", r -> r
+                                                .path("/cart-service/swagger-ui.html", "/cart-service/swagger-ui/**",
+                                                                "/cart-service/v3/api-docs/**")
+                                                .filters(f -> f.stripPrefix(1))
+                                                .uri("lb://cart-service"))
+                                .route("inventory-service-swagger", r -> r
+                                                .path("/inventory-service/swagger-ui.html",
+                                                                "/inventory-service/swagger-ui/**",
+                                                                "/inventory-service/v3/api-docs/**")
+                                                .filters(f -> f.stripPrefix(1))
+                                                .uri("lb://inventory-service"))
+                                .route("payment-service-swagger", r -> r
+                                                .path("/payment-service/swagger-ui.html",
+                                                                "/payment-service/swagger-ui/**",
+                                                                "/payment-service/v3/api-docs/**")
+                                                .filters(f -> f.stripPrefix(1))
+                                                .uri("lb://payment-service"))
+
                                 // Auth Service Routes
                                 .route("auth-service", r -> r
                                                 .path("/api/auth/**")

@@ -30,8 +30,7 @@ COPY --from=build /app/order-service/target/*.jar app.jar
 # Expose the application port
 EXPOSE 8082
 
-# Set the active profile (can be overridden at runtime)
-ENV SPRING_PROFILES_ACTIVE=docker
+# SPRING_PROFILES_ACTIVE from env: docker (docker-compose) or native (ECS)
 
 # Run the application
 ENTRYPOINT ["java", "-jar", "app.jar"]

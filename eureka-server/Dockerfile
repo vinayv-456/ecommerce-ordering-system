@@ -6,4 +6,5 @@ COPY eureka-server/target/*.jar eureka-server.jar
 
 EXPOSE 8761
 
-ENTRYPOINT ["java", "-jar", "eureka-server.jar", "--spring.profiles.active=docker"]
+# SPRING_PROFILES_ACTIVE from env: docker (docker-compose) or native (ECS)
+ENTRYPOINT ["java", "-jar", "eureka-server.jar"]

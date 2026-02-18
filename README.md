@@ -53,3 +53,9 @@ This project is a microservices-based ecommerce ordering system, demonstrating a
 ---
 
 This project demonstrates best practices for building robust, scalable, and consistent distributed systems in an ecommerce context.
+
+TODO:
+
+1. swagger
+
+ng serve --configuration=dev-cloud

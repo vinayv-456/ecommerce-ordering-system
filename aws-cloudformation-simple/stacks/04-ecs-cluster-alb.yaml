@@ -1,0 +1,399 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "ECS Cluster, ALB, IAM - Simple Deployment"
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: ecommerce
+
+Resources:
+  # ECS Cluster
+  ECSCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub ${ProjectName}-cluster
+      ClusterSettings:
+        - Name: containerInsights
+          Value: disabled
+
+  # ECS Task Execution Role (pull images, write logs)
+  ECSTaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${ProjectName}-ecs-task-execution-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+
+  ECSTaskExecutionPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: !Sub ${ProjectName}-ecs-execution-policy
+      Roles: [!Ref ECSTaskExecutionRole]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - ecr:GetAuthorizationToken
+            Resource: "*"
+          - Effect: Allow
+            Action:
+              - ecr:BatchCheckLayerAvailability
+              - ecr:GetDownloadUrlForLayer
+              - ecr:BatchGetImage
+            Resource: !Sub arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/${ProjectName}/*
+          - Effect: Allow
+            Action:
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/ecs/${ProjectName}-*:*
+          # ECS Exec (SSM Session Manager)
+          - Effect: Allow
+            Action:
+              - ssm:UpdateInstanceInformation
+            Resource: "*"
+          - Effect: Allow
+            Action:
+              - ec2messages:AcknowledgeMessage
+              - ec2messages:DeleteMessage
+              - ec2messages:FailMessage
+              - ec2messages:GetEndpoint
+              - ec2messages:GetMessages
+              - ec2messages:SendReply
+            Resource: "*"
+          - Effect: Allow
+            Action:
+              - ssmmessages:CreateControlChannel
+              - ssmmessages:CreateDataChannel
+              - ssmmessages:OpenControlChannel
+              - ssmmessages:OpenDataChannel
+            Resource: "*"
+
+  # ECS Task Role (for app)
+  ECSTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${ProjectName}-ecs-task-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+
+  # Application Load Balancer (uses ALB SG from security stack)
+  ALB:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub ${ProjectName}-alb
+      Type: application
+      Scheme: internet-facing
+      Subnets:
+        - Fn::ImportValue: !Sub ${ProjectName}-PublicSubnet1
+        - Fn::ImportValue: !Sub ${ProjectName}-PublicSubnet2
+      SecurityGroups:
+        - Fn::ImportValue: !Sub ${ProjectName}-ALBSecurityGroup
+      Tags:
+        - Key: Name
+          Value: !Sub ${ProjectName}-alb
+
+  # Service Discovery services (so eureka-server.ecommerce.local etc. resolve)
+  SdEureka:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: eureka-server
+      NamespaceId:
+        Fn::ImportValue: !Sub ${ProjectName}-ServiceDiscoveryNamespace
+      DnsConfig:
+        DnsRecords:
+          - Type: A
+            TTL: 60
+        RoutingPolicy: MULTIVALUE
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+  SdConfig:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: config-server
+      NamespaceId:
+        Fn::ImportValue: !Sub ${ProjectName}-ServiceDiscoveryNamespace
+      DnsConfig:
+        DnsRecords:
+          - Type: A
+            TTL: 60
+        RoutingPolicy: MULTIVALUE
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+  SdAuth:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: auth-service
+      NamespaceId:
+        Fn::ImportValue: !Sub ${ProjectName}-ServiceDiscoveryNamespace
+      DnsConfig:
+        DnsRecords:
+          - Type: A
+            TTL: 60
+        RoutingPolicy: MULTIVALUE
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+  SdInventory:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: inventory-service
+      NamespaceId:
+        Fn::ImportValue: !Sub ${ProjectName}-ServiceDiscoveryNamespace
+      DnsConfig:
+        DnsRecords:
+          - Type: A
+            TTL: 60
+        RoutingPolicy: MULTIVALUE
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+  SdOrder:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: order-service
+      NamespaceId:
+        Fn::ImportValue: !Sub ${ProjectName}-ServiceDiscoveryNamespace
+      DnsConfig:
+        DnsRecords:
+          - Type: A
+            TTL: 60
+        RoutingPolicy: MULTIVALUE
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+  SdPayment:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: payment-service
+      NamespaceId:
+        Fn::ImportValue: !Sub ${ProjectName}-ServiceDiscoveryNamespace
+      DnsConfig:
+        DnsRecords:
+          - Type: A
+            TTL: 60
+        RoutingPolicy: MULTIVALUE
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+  SdApiGateway:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: api-gateway
+      NamespaceId:
+        Fn::ImportValue: !Sub ${ProjectName}-ServiceDiscoveryNamespace
+      DnsConfig:
+        DnsRecords:
+          - Type: A
+            TTL: 60
+        RoutingPolicy: MULTIVALUE
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+  SdCart:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: cart-service
+      NamespaceId:
+        Fn::ImportValue: !Sub ${ProjectName}-ServiceDiscoveryNamespace
+      DnsConfig:
+        DnsRecords:
+          - Type: A
+            TTL: 60
+        RoutingPolicy: MULTIVALUE
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+
+  # Target group for API Gateway (main entry)
+  ApiGatewayTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub ${ProjectName}-api-tg
+      Port: 8080
+      Protocol: HTTP
+      VpcId:
+        Fn::ImportValue: !Sub ${ProjectName}-VPCId
+      TargetType: ip
+      HealthCheckEnabled: true
+      HealthCheckPath: /actuator/health
+      HealthCheckProtocol: HTTP
+      HealthCheckIntervalSeconds: 30
+      HealthCheckTimeoutSeconds: 10
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 5
+      Matcher:
+        HttpCode: 200
+
+  # HTTP Listener
+  ALBListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref ALB
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref ApiGatewayTargetGroup
+
+  # ECS Service Role (for ALB target registration)
+  ECSServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${ProjectName}-ecs-service-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs.amazonaws.com
+            Action: sts:AssumeRole
+
+  ECSServiceRolePolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: !Sub ${ProjectName}-ecs-service-policy
+      Roles: [!Ref ECSServiceRole]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - elasticloadbalancing:RegisterTargets
+              - elasticloadbalancing:DeregisterTargets
+              - elasticloadbalancing:DescribeTargetGroups
+              - elasticloadbalancing:DescribeTargetHealth
+            Resource: "*"
+
+  # CloudWatch Log Groups
+  LogGroupEureka:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /ecs/${ProjectName}-eureka-server
+      RetentionInDays: 7
+  LogGroupConfig:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /ecs/${ProjectName}-config-server
+      RetentionInDays: 7
+  LogGroupApiGateway:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /ecs/${ProjectName}-api-gateway
+      RetentionInDays: 7
+  LogGroupAuth:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /ecs/${ProjectName}-auth-service
+      RetentionInDays: 7
+  LogGroupInventory:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /ecs/${ProjectName}-inventory-service
+      RetentionInDays: 7
+  LogGroupOrder:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /ecs/${ProjectName}-order-service
+      RetentionInDays: 7
+  LogGroupPayment:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /ecs/${ProjectName}-payment-service
+      RetentionInDays: 7
+  LogGroupCart:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /ecs/${ProjectName}-cart-service
+      RetentionInDays: 7
+  LogGroupFrontend:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /ecs/${ProjectName}-frontend
+      RetentionInDays: 7
+
+Outputs:
+  ECSClusterName:
+    Description: ECS Cluster name
+    Value: !Ref ECSCluster
+    Export:
+      Name: !Sub ${ProjectName}-ECSClusterName
+  ECSClusterArn:
+    Description: ECS Cluster ARN
+    Value: !GetAtt ECSCluster.Arn
+    Export:
+      Name: !Sub ${ProjectName}-ECSClusterArn
+  ALBArn:
+    Description: ALB ARN
+    Value: !Ref ALB
+    Export:
+      Name: !Sub ${ProjectName}-ALBArn
+  ALBDnsName:
+    Description: ALB DNS name (use for browser)
+    Value: !GetAtt ALB.DNSName
+    Export:
+      Name: !Sub ${ProjectName}-ALBDnsName
+  ApiGatewayTargetGroupArn:
+    Description: API Gateway target group ARN
+    Value: !Ref ApiGatewayTargetGroup
+    Export:
+      Name: !Sub ${ProjectName}-ApiGatewayTargetGroupArn
+  ECSTaskExecutionRoleArn:
+    Description: ECS task execution role ARN
+    Value: !GetAtt ECSTaskExecutionRole.Arn
+    Export:
+      Name: !Sub ${ProjectName}-ECSTaskExecutionRoleArn
+  ECSTaskRoleArn:
+    Description: ECS task role ARN
+    Value: !GetAtt ECSTaskRole.Arn
+    Export:
+      Name: !Sub ${ProjectName}-ECSTaskRoleArn
+  ECSServiceRoleArn:
+    Description: ECS service role ARN (for ALB)
+    Value: !GetAtt ECSServiceRole.Arn
+    Export:
+      Name: !Sub ${ProjectName}-ECSServiceRoleArn
+  SdEurekaArn:
+    Description: Service Discovery ARN for eureka-server
+    Value: !Sub "arn:aws:servicediscovery:${AWS::Region}:${AWS::AccountId}:service/${SdEureka}"
+    Export:
+      Name: !Sub ${ProjectName}-SdEurekaArn
+  SdConfigArn:
+    Description: Service Discovery ARN for config-server
+    Value: !Sub "arn:aws:servicediscovery:${AWS::Region}:${AWS::AccountId}:service/${SdConfig}"
+    Export:
+      Name: !Sub ${ProjectName}-SdConfigArn
+  SdAuthArn:
+    Description: Service Discovery ARN for auth-service
+    Value: !Sub "arn:aws:servicediscovery:${AWS::Region}:${AWS::AccountId}:service/${SdAuth}"
+    Export:
+      Name: !Sub ${ProjectName}-SdAuthArn
+  SdInventoryArn:
+    Description: Service Discovery ARN for inventory-service
+    Value: !Sub "arn:aws:servicediscovery:${AWS::Region}:${AWS::AccountId}:service/${SdInventory}"
+    Export:
+      Name: !Sub ${ProjectName}-SdInventoryArn
+  SdOrderArn:
+    Description: Service Discovery ARN for order-service
+    Value: !Sub "arn:aws:servicediscovery:${AWS::Region}:${AWS::AccountId}:service/${SdOrder}"
+    Export:
+      Name: !Sub ${ProjectName}-SdOrderArn
+  SdPaymentArn:
+    Description: Service Discovery ARN for payment-service
+    Value: !Sub "arn:aws:servicediscovery:${AWS::Region}:${AWS::AccountId}:service/${SdPayment}"
+    Export:
+      Name: !Sub ${ProjectName}-SdPaymentArn
+  SdApiGatewayArn:
+    Description: Service Discovery ARN for api-gateway
+    Value: !Sub "arn:aws:servicediscovery:${AWS::Region}:${AWS::AccountId}:service/${SdApiGateway}"
+    Export:
+      Name: !Sub ${ProjectName}-SdApiGatewayArn
+  SdCartArn:
+    Description: Service Discovery ARN for cart-service
+    Value: !Sub "arn:aws:servicediscovery:${AWS::Region}:${AWS::AccountId}:service/${SdCart}"
+    Export:
+      Name: !Sub ${ProjectName}-SdCartArn

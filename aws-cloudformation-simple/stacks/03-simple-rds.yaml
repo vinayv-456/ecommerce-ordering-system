@@ -1,0 +1,169 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'RDS in Public Subnets - Simplified (Dev/Staging Only)'
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: ecommerce
+  
+  DBMasterPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 8
+    Description: Database master password
+  
+  DBInstanceClass:
+    Type: String
+    Default: db.t3.micro
+    AllowedValues:
+      - db.t3.micro
+      - db.t3.small
+      - db.t3.medium
+    Description: RDS instance type (t3.micro for free tier)
+
+Resources:
+  # DB Subnet Group (uses public subnets)
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupName: !Sub ${ProjectName}-db-subnet-group
+      DBSubnetGroupDescription: Subnet group using public subnets
+      SubnetIds:
+        - Fn::ImportValue: !Sub ${ProjectName}-PublicSubnet1
+        - Fn::ImportValue: !Sub ${ProjectName}-PublicSubnet2
+      Tags:
+        - Key: Name
+          Value: !Sub ${ProjectName}-db-subnet-group
+
+  # Auth Service Database
+  AuthDB:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBInstanceIdentifier: !Sub ${ProjectName}-auth-db
+      Engine: mysql
+      EngineVersion: '8.0'
+      DBInstanceClass: !Ref DBInstanceClass
+      AllocatedStorage: 20
+      MaxAllocatedStorage: 100
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: auth_service_db
+      MasterUsername: admin
+      MasterUserPassword: !Ref DBMasterPassword
+      MultiAZ: false
+      PubliclyAccessible: false
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      VPCSecurityGroups:
+        - Fn::ImportValue: !Sub ${ProjectName}-RDSSecurityGroup
+      BackupRetentionPeriod: 1
+      PreferredBackupWindow: '03:00-04:00'
+      PreferredMaintenanceWindow: 'mon:04:00-mon:05:00'
+      Tags:
+        - Key: Name
+          Value: !Sub ${ProjectName}-auth-db
+
+  # Inventory Service Database
+  InventoryDB:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBInstanceIdentifier: !Sub ${ProjectName}-inventory-db
+      Engine: mysql
+      EngineVersion: '8.0'
+      DBInstanceClass: !Ref DBInstanceClass
+      AllocatedStorage: 20
+      MaxAllocatedStorage: 100
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: inventory_service_db
+      MasterUsername: admin
+      MasterUserPassword: !Ref DBMasterPassword
+      MultiAZ: false
+      PubliclyAccessible: false
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      VPCSecurityGroups:
+        - Fn::ImportValue: !Sub ${ProjectName}-RDSSecurityGroup
+      BackupRetentionPeriod: 1
+      PreferredBackupWindow: '03:00-04:00'
+      PreferredMaintenanceWindow: 'mon:04:00-mon:05:00'
+      Tags:
+        - Key: Name
+          Value: !Sub ${ProjectName}-inventory-db
+
+  # Order Service Database
+  OrderDB:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBInstanceIdentifier: !Sub ${ProjectName}-order-db
+      Engine: mysql
+      EngineVersion: '8.0'
+      DBInstanceClass: !Ref DBInstanceClass
+      AllocatedStorage: 20
+      MaxAllocatedStorage: 100
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: order_db
+      MasterUsername: admin
+      MasterUserPassword: !Ref DBMasterPassword
+      MultiAZ: false
+      PubliclyAccessible: false
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      VPCSecurityGroups:
+        - Fn::ImportValue: !Sub ${ProjectName}-RDSSecurityGroup
+      BackupRetentionPeriod: 1
+      PreferredBackupWindow: '03:00-04:00'
+      PreferredMaintenanceWindow: 'mon:04:00-mon:05:00'
+      Tags:
+        - Key: Name
+          Value: !Sub ${ProjectName}-order-db
+
+  # Payment Service Database
+  PaymentDB:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBInstanceIdentifier: !Sub ${ProjectName}-payment-db
+      Engine: mysql
+      EngineVersion: '8.0'
+      DBInstanceClass: !Ref DBInstanceClass
+      AllocatedStorage: 20
+      MaxAllocatedStorage: 100
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: payment_service_db
+      MasterUsername: admin
+      MasterUserPassword: !Ref DBMasterPassword
+      MultiAZ: false
+      PubliclyAccessible: false
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      VPCSecurityGroups:
+        - Fn::ImportValue: !Sub ${ProjectName}-RDSSecurityGroup
+      BackupRetentionPeriod: 1
+      PreferredBackupWindow: '03:00-04:00'
+      PreferredMaintenanceWindow: 'mon:04:00-mon:05:00'
+      Tags:
+        - Key: Name
+          Value: !Sub ${ProjectName}-payment-db
+
+Outputs:
+  AuthDBEndpoint:
+    Description: Auth Database Endpoint
+    Value: !GetAtt AuthDB.Endpoint.Address
+    Export:
+      Name: !Sub ${ProjectName}-AuthDBEndpoint
+
+  InventoryDBEndpoint:
+    Description: Inventory Database Endpoint
+    Value: !GetAtt InventoryDB.Endpoint.Address
+    Export:
+      Name: !Sub ${ProjectName}-InventoryDBEndpoint
+
+  OrderDBEndpoint:
+    Description: Order Database Endpoint
+    Value: !GetAtt OrderDB.Endpoint.Address
+    Export:
+      Name: !Sub ${ProjectName}-OrderDBEndpoint
+
+  PaymentDBEndpoint:
+    Description: Payment Database Endpoint
+    Value: !GetAtt PaymentDB.Endpoint.Address
+    Export:
+      Name: !Sub ${ProjectName}-PaymentDBEndpoint

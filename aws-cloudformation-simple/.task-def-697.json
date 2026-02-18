@@ -1,0 +1,35 @@
+{
+  "family": "ecommerce-eureka-server",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "512",
+  "memory": "1024",
+  "executionRoleArn": "arn:aws:iam::317112499837:role/ecommerce-ecs-task-execution-role",
+  "taskRoleArn": "arn:aws:iam::317112499837:role/ecommerce-ecs-task-role",
+  "containerDefinitions": [{
+    "name": "eureka-server",
+    "image": "317112499837.dkr.ecr.us-east-1.amazonaws.com/ecommerce/eureka-server:latest",
+    "essential": true,
+    "portMappings": [{"containerPort": 8761, "protocol": "tcp"}],
+    "environment": [
+      {"name": "SPRING_PROFILES_ACTIVE", "value": "aws"},
+      {"name": "EUREKA_CLIENT_REGISTER_WITH_EUREKA", "value": "false"},
+      {"name": "EUREKA_CLIENT_FETCH_REGISTRY", "value": "false"}
+    ],
+    "logConfiguration": {
+      "logDriver": "awslogs",
+      "options": {
+        "awslogs-group": "/ecs/ecommerce-eureka-server",
+        "awslogs-region": "us-east-1",
+        "awslogs-stream-prefix": "ecs"
+      }
+    },
+    "healthCheck": {
+      "command": ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8761/actuator/health || exit 1"],
+      "interval": 30,
+      "timeout": 5,
+      "retries": 3,
+      "startPeriod": 60
+    }
+  }]
+}

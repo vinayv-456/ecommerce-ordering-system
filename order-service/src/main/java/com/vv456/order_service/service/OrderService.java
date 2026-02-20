@@ -4,6 +4,10 @@ import com.vv456.order_service.client.InventoryServiceClient;
 import com.vv456.order_service.client.PaymentServiceClient;
 import com.vv456.order_service.dto.*;
 import com.vv456.order_service.entities.Order;
+import com.vv456.order_service.event.OrderCancelledEvent;
+import com.vv456.order_service.event.OrderConfirmedEvent;
+import com.vv456.order_service.event.OrderEventProducer;
+import com.vv456.order_service.event.OrderPlacedEvent;
 import com.vv456.order_service.entities.OrderItem;
 import com.vv456.order_service.enums.OrderStatus;
 import com.vv456.order_service.exception.*;
@@ -27,6 +31,7 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final InventoryServiceClient inventoryServiceClient;
     private final PaymentServiceClient paymentServiceClient;
+    private final OrderEventProducer orderEventProducer;
 
     /**
      * Validate order items without creating order or reserving inventory
@@ -251,6 +256,12 @@ public class OrderService {
             throw new OrderException("Failed to reserve inventory: " + e.getMessage(), e);
         }
 
+        // Publish event to Kafka
+        orderEventProducer.publish(new OrderPlacedEvent(
+                savedOrder.getId(),
+                savedOrder.getUserId(),
+                savedOrder.getTotalAmount()));
+
         return mapToOrderResponse(savedOrder);
     }
 
@@ -313,6 +324,9 @@ public class OrderService {
                 order.setPaymentId(paymentId);
                 Order updatedOrder = orderRepository.save(order);
 
+                orderEventProducer.publish(new OrderConfirmedEvent(
+                        orderId, order.getUserId(), order.getTotalAmount(), paymentId));
+
                 log.info("Payment successful for order: {}. Payment ID: {}", orderId, paymentId);
                 return mapToOrderResponse(updatedOrder);
             } else {
@@ -321,6 +335,8 @@ public class OrderService {
                 releaseInventory(orderId);
                 order.setStatus(OrderStatus.CANCELLED);
                 orderRepository.save(order);
+                orderEventProducer.publish(new OrderCancelledEvent(
+                        orderId, order.getUserId(), order.getTotalAmount(), "Payment failed: " + status));
                 throw new PaymentFailedException("Payment failed with status: " + status);
             }
 
@@ -332,6 +348,8 @@ public class OrderService {
             releaseInventory(orderId);
             order.setStatus(OrderStatus.CANCELLED);
             orderRepository.save(order);
+            orderEventProducer.publish(new OrderCancelledEvent(
+                    orderId, order.getUserId(), order.getTotalAmount(), "Payment processing failed: " + e.getMessage()));
             throw new PaymentFailedException("Payment processing failed: " + e.getMessage(), e);
         }
     }
@@ -374,6 +392,9 @@ public class OrderService {
         // Update order status
         order.setStatus(OrderStatus.CANCELLED);
         Order updatedOrder = orderRepository.save(order);
+
+        orderEventProducer.publish(new OrderCancelledEvent(
+                orderId, userId, order.getTotalAmount(), "User cancelled"));
 
         log.info("Order {} cancelled successfully", orderId);
         return mapToOrderResponse(updatedOrder);

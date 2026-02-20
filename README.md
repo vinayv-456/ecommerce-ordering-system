@@ -54,6 +54,12 @@ This project is a microservices-based ecommerce ordering system, demonstrating a
 
 This project demonstrates best practices for building robust, scalable, and consistent distributed systems in an ecommerce context.
 
+## Load testing
+
+See **[LOAD-TESTING-PLAN.md](LOAD-TESTING-PLAN.md)** for a step-by-step plan (baseline → ramp-up → spike → stress). Runnable **k6** scripts are in `load-testing/`; use them against local or deployed API Gateway.
+
+---
+
 TODO:
 
 1. swagger

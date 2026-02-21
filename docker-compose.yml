@@ -102,7 +102,9 @@ services:
         condition: service_healthy
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - "kafka-topics --create --topic order-events --partitions 3 --replication-factor 1 --if-not-exists --bootstrap-server kafka:9092 && echo 'Topic order-events created'"
+      - |
+        kafka-topics --create --topic order-events --partitions 3 --replication-factor 1 --if-not-exists --bootstrap-server kafka:9092 && echo 'Topic order-events created' &&
+        kafka-topics --create --topic order-events-dlt --partitions 1 --replication-factor 1 --if-not-exists --bootstrap-server kafka:9092 && echo 'Topic order-events-dlt (Dead Letter) created'
     networks:
       - ecommerce-network
 

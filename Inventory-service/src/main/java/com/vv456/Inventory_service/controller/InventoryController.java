@@ -53,8 +53,7 @@ public class InventoryController {
         @PostMapping("/release/{orderId}")
         public ResponseEntity<Void> releaseInventoryByOrderId(
                         @Parameter(description = "Order ID", required = true) @PathVariable("orderId") Long orderId) {
-                // For now, just log - in production you'd track reservations by order ID
-                // This is a placeholder that allows the order-service call to succeed
+                inventoryService.releaseInventoryByOrderId(orderId);
                 return ResponseEntity.ok().build();
         }
 

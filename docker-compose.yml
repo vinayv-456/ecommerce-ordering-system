@@ -82,7 +82,7 @@ services:
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
     depends_on:
       - zookeeper
     networks:
@@ -103,8 +103,16 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        kafka-topics --create --topic order-events --partitions 3 --replication-factor 1 --if-not-exists --bootstrap-server kafka:9092 && echo 'Topic order-events created' &&
-        kafka-topics --create --topic order-events-dlt --partitions 1 --replication-factor 1 --if-not-exists --bootstrap-server kafka:9092 && echo 'Topic order-events-dlt (Dead Letter) created'
+        echo 'Creating Kafka topics for event-driven architecture...' &&
+        kafka-topics --create --topic order-events --partitions 6 --replication-factor 1 --if-not-exists --bootstrap-server kafka:9092 && echo 'Topic order-events created (6 partitions)' &&
+        kafka-topics --create --topic order-events-dlt --partitions 1 --replication-factor 1 --if-not-exists --bootstrap-server kafka:9092 && echo 'Topic order-events-dlt created' &&
+        kafka-topics --create --topic inventory-events --partitions 6 --replication-factor 1 --if-not-exists --bootstrap-server kafka:9092 && echo 'Topic inventory-events created (6 partitions)' &&
+        kafka-topics --create --topic inventory-events-dlt --partitions 1 --replication-factor 1 --if-not-exists --bootstrap-server kafka:9092 && echo 'Topic inventory-events-dlt created' &&
+        kafka-topics --create --topic payment-events --partitions 6 --replication-factor 1 --if-not-exists --bootstrap-server kafka:9092 && echo 'Topic payment-events created (6 partitions)' &&
+        kafka-topics --create --topic payment-events-dlt --partitions 1 --replication-factor 1 --if-not-exists --bootstrap-server kafka:9092 && echo 'Topic payment-events-dlt created' &&
+        kafka-topics --create --topic notification-events --partitions 3 --replication-factor 1 --if-not-exists --bootstrap-server kafka:9092 && echo 'Topic notification-events created (3 partitions)' &&
+        kafka-topics --create --topic notification-events-dlt --partitions 1 --replication-factor 1 --if-not-exists --bootstrap-server kafka:9092 && echo 'Topic notification-events-dlt created' &&
+        echo 'All Kafka topics created successfully!'
     networks:
       - ecommerce-network
 
@@ -272,6 +280,8 @@ services:
       # Tracing
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
       MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 1.0
+      # Kafka
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       config-server:
         condition: service_healthy
@@ -280,6 +290,8 @@ services:
       zipkin:
         condition: service_healthy
       inventory-mysql:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     networks:
       - ecommerce-network
@@ -331,6 +343,8 @@ services:
       # Tracing
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
       MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 1.0
+      # Kafka
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       config-server:
         condition: service_healthy
@@ -339,6 +353,8 @@ services:
       zipkin:
         condition: service_healthy
       payment-mysql:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     networks:
       - ecommerce-network
@@ -374,10 +390,10 @@ services:
     build:
       context: .
       dockerfile: ./order-service/Dockerfile
-    container_name: order-service
+    # container_name: order-service  # Commented out to allow scaling
     restart: unless-stopped
     ports:
-      - "8084:8082"
+      - "8082"  # Dynamic host port assignment for scaling
     env_file:
       - .env
     environment:
@@ -503,6 +519,42 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
+
+  # Notification Service
+  notification-service:
+    build:
+      context: .
+      dockerfile: ./notification-service/Dockerfile
+    container_name: notification-service
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8888
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      SERVER_PORT: 8088
+      # Tracing
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 1.0
+      # Kafka
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      zipkin:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - ecommerce-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8088/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
   # Angular Frontend
   frontend:

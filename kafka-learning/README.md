@@ -235,30 +235,49 @@ Consumer Group: order-events-logger
 
 ### Hands-On Exercise: Load Balancing (Same Group)
 
-1. Start order-service normally (Instance 1):
+1. Scale order-service to 2 instances:
    ```bash
-   docker-compose up -d order-service
+   docker-compose up -d --scale order-service=2
    ```
 
-2. Start a second instance on different port (Instance 2):
+   > **Note:** The docker-compose.yml has been configured to allow scaling:
+   > - `container_name` is commented out (each container needs unique name)
+   > - Port is set to `"8082"` (dynamic host port assignment)
+
+2. Find the dynamically assigned ports:
    ```bash
-   docker run --rm --name order-service-2 \
-     --network ecommerce-network \
-     -e SPRING_PROFILES_ACTIVE=docker \
-     -e SERVER_PORT=8083 \
-     -p 8083:8083 \
-     order-service:latest
+   docker-compose ps order-service
+   ```
+   
+   Output will show something like:
+   ```
+   NAME                           PORTS
+   ecommerce-order-service-1      0.0.0.0:32768->8082/tcp
+   ecommerce-order-service-2      0.0.0.0:32769->8082/tcp
    ```
 
 3. Watch logs of both instances:
    ```bash
-   docker logs -f order-service
-   docker logs -f order-service-2
+   docker-compose logs -f order-service
+   ```
+
+   Or individually:
+   ```bash
+   docker logs -f ecommerce-ordering-system-order-service-1
+   docker logs -f ecommerce-ordering-system-order-service-2
    ```
 
 4. Place several orders and observe:
    - Each instance only receives messages from its assigned partitions
    - Messages are distributed across instances
+   - Look for different partition numbers in the logs
+
+5. Scale back to 1 instance:
+   ```bash
+   docker-compose up -d --scale order-service=1
+   ```
+   
+   Watch the remaining instance pick up all 3 partitions after rebalancing.
 
 ### Hands-On Exercise: Fan-Out (Different Groups)
 

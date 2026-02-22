@@ -17,7 +17,8 @@ import java.time.Instant;
 @JsonSubTypes({
         @JsonSubTypes.Type(value = OrderPlacedEvent.class, name = "ORDER_PLACED"),
         @JsonSubTypes.Type(value = OrderConfirmedEvent.class, name = "ORDER_CONFIRMED"),
-        @JsonSubTypes.Type(value = OrderCancelledEvent.class, name = "ORDER_CANCELLED")
+        @JsonSubTypes.Type(value = OrderCancelledEvent.class, name = "ORDER_CANCELLED"),
+        @JsonSubTypes.Type(value = OrderShippedEvent.class, name = "ORDER_SHIPPED")
 })
 @Data
 @NoArgsConstructor

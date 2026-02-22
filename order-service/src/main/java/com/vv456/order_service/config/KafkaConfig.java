@@ -14,6 +14,19 @@ import org.springframework.kafka.listener.ContainerProperties;
 public class KafkaConfig {
 
     /**
+     * Default listener container factory for event consumers.
+     */
+    @Bean
+    public ConcurrentKafkaListenerContainerFactory<String, Object> kafkaListenerContainerFactory(
+            ConsumerFactory<String, Object> consumerFactory
+    ) {
+        ConcurrentKafkaListenerContainerFactory<String, Object> factory =
+                new ConcurrentKafkaListenerContainerFactory<>();
+        factory.setConsumerFactory(consumerFactory);
+        return factory;
+    }
+
+    /**
      * Listener container factory with manual acknowledgment mode.
      * Used by listeners that need explicit control over offset commits.
      */

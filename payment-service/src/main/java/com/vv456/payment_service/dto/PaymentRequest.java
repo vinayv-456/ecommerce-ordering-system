@@ -20,6 +20,8 @@ public class PaymentRequest {
     @NotNull(message = "Order ID is required")
     private Long orderId;
 
+    private Long userId;
+
     // Must be unique per payment attempt to prevent duplicate charges
     @NotBlank(message = "Idempotency key is required")
     private String idempotencyKey;

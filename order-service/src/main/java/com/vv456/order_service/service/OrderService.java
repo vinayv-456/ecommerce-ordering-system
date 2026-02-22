@@ -4,10 +4,7 @@ import com.vv456.order_service.client.InventoryServiceClient;
 import com.vv456.order_service.client.PaymentServiceClient;
 import com.vv456.order_service.dto.*;
 import com.vv456.order_service.entities.Order;
-import com.vv456.order_service.event.OrderCancelledEvent;
-import com.vv456.order_service.event.OrderConfirmedEvent;
-import com.vv456.order_service.event.OrderEventProducer;
-import com.vv456.order_service.event.OrderPlacedEvent;
+import com.vv456.order_service.event.*;
 import com.vv456.order_service.entities.OrderItem;
 import com.vv456.order_service.enums.OrderStatus;
 import com.vv456.order_service.exception.*;
@@ -256,11 +253,27 @@ public class OrderService {
             throw new OrderException("Failed to reserve inventory: " + e.getMessage(), e);
         }
 
-        // Publish event to Kafka
-        orderEventProducer.publish(new OrderPlacedEvent(
+        // Publish enhanced event to Kafka with items for downstream services
+        List<OrderItemEventData> eventItems = savedOrder.getItems().stream()
+                .map(item -> OrderItemEventData.builder()
+                        .productId(item.getProductId())
+                        .productName(item.getProductName())
+                        .quantity(item.getQuantity())
+                        .price(item.getPrice())
+                        .subtotal(item.getSubtotal())
+                        .build())
+                .collect(Collectors.toList());
+
+        OrderPlacedEvent orderPlacedEvent = new OrderPlacedEvent(
                 savedOrder.getId(),
                 savedOrder.getUserId(),
-                savedOrder.getTotalAmount()));
+                savedOrder.getTotalAmount(),
+                eventItems,
+                request.getPaymentMethod() != null ? request.getPaymentMethod() : "CREDIT_CARD");
+        
+        orderEventProducer.publish(orderPlacedEvent);
+        log.info("Published ORDER_PLACED event for orderId: {} with {} items", 
+                savedOrder.getId(), eventItems.size());
 
         return mapToOrderResponse(savedOrder);
     }
@@ -502,5 +515,140 @@ public class OrderService {
     public OrderResponse processPaymentFallback(Long orderId, String paymentMethod, Long userId, Exception e) {
         log.error("Circuit breaker activated for processPayment. Error: {}", e.getMessage());
         throw new PaymentFailedException("Payment service is temporarily unavailable. Please try again later.", e);
+    }
+
+    // ==================== EVENT HANDLERS (Saga Choreography) ====================
+
+    /**
+     * Handle INVENTORY_RESERVED event from inventory-service.
+     * Updates order status to indicate inventory is reserved, waiting for payment.
+     */
+    @Transactional
+    public void handleInventoryReserved(InventoryEventData event) {
+        log.info("[Saga] Handling INVENTORY_RESERVED for orderId: {}", event.getOrderId());
+
+        Order order = orderRepository.findById(event.getOrderId()).orElse(null);
+        if (order == null) {
+            log.warn("Order not found for INVENTORY_RESERVED event: {}", event.getOrderId());
+            return;
+        }
+
+        if (order.getStatus() != OrderStatus.PENDING) {
+            log.info("Order {} is not PENDING (status: {}), skipping INVENTORY_RESERVED", 
+                    event.getOrderId(), order.getStatus());
+            return;
+        }
+
+        log.info("Inventory reserved for order {}. Awaiting payment processing via INVENTORY_RESERVED event.", 
+                event.getOrderId());
+    }
+
+    /**
+     * Handle INVENTORY_RESERVATION_FAILED event from inventory-service.
+     * Cancels the order since inventory cannot be fulfilled.
+     */
+    @Transactional
+    public void handleInventoryReservationFailed(InventoryEventData event) {
+        log.info("[Saga] Handling INVENTORY_RESERVATION_FAILED for orderId: {}", event.getOrderId());
+
+        Order order = orderRepository.findById(event.getOrderId()).orElse(null);
+        if (order == null) {
+            log.warn("Order not found for INVENTORY_RESERVATION_FAILED event: {}", event.getOrderId());
+            return;
+        }
+
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            log.info("Order {} is already CANCELLED, skipping", event.getOrderId());
+            return;
+        }
+
+        // Build failure message
+        String failureReason = "Inventory reservation failed";
+        if (event.getFailedItems() != null && !event.getFailedItems().isEmpty()) {
+            failureReason = event.getFailedItems().stream()
+                    .map(item -> String.format("Product %d: %s", item.getProductId(), item.getReason()))
+                    .collect(Collectors.joining("; "));
+        }
+
+        order.setStatus(OrderStatus.CANCELLED);
+        orderRepository.save(order);
+
+        orderEventProducer.publish(new OrderCancelledEvent(
+                event.getOrderId(),
+                order.getUserId(),
+                order.getTotalAmount(),
+                failureReason));
+
+        log.info("Order {} cancelled due to inventory reservation failure: {}", 
+                event.getOrderId(), failureReason);
+    }
+
+    /**
+     * Handle PAYMENT_SUCCEEDED event from payment-service.
+     * Confirms the order.
+     */
+    @Transactional
+    public void handlePaymentSucceeded(PaymentEventData event) {
+        log.info("[Saga] Handling PAYMENT_SUCCEEDED for orderId: {}", event.getOrderId());
+
+        Order order = orderRepository.findById(event.getOrderId()).orElse(null);
+        if (order == null) {
+            log.warn("Order not found for PAYMENT_SUCCEEDED event: {}", event.getOrderId());
+            return;
+        }
+
+        if (order.getStatus() == OrderStatus.CONFIRMED) {
+            log.info("Order {} is already CONFIRMED, skipping", event.getOrderId());
+            return;
+        }
+
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            log.warn("Order {} is CANCELLED but received PAYMENT_SUCCEEDED. May need refund.", event.getOrderId());
+            return;
+        }
+
+        order.setStatus(OrderStatus.CONFIRMED);
+        order.setPaymentId(event.getPaymentId());
+        orderRepository.save(order);
+
+        orderEventProducer.publish(new OrderConfirmedEvent(
+                event.getOrderId(),
+                order.getUserId(),
+                order.getTotalAmount(),
+                event.getPaymentId()));
+
+        log.info("Order {} confirmed. Payment ID: {}", event.getOrderId(), event.getPaymentId());
+    }
+
+    /**
+     * Handle PAYMENT_FAILED event from payment-service.
+     * Cancels the order and triggers inventory release via ORDER_CANCELLED event.
+     */
+    @Transactional
+    public void handlePaymentFailed(PaymentEventData event) {
+        log.info("[Saga] Handling PAYMENT_FAILED for orderId: {}", event.getOrderId());
+
+        Order order = orderRepository.findById(event.getOrderId()).orElse(null);
+        if (order == null) {
+            log.warn("Order not found for PAYMENT_FAILED event: {}", event.getOrderId());
+            return;
+        }
+
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            log.info("Order {} is already CANCELLED, skipping", event.getOrderId());
+            return;
+        }
+
+        order.setStatus(OrderStatus.CANCELLED);
+        orderRepository.save(order);
+
+        String reason = "Payment failed: " + (event.getReason() != null ? event.getReason() : "Unknown reason");
+        orderEventProducer.publish(new OrderCancelledEvent(
+                event.getOrderId(),
+                order.getUserId(),
+                order.getTotalAmount(),
+                reason));
+
+        log.info("Order {} cancelled due to payment failure: {}", event.getOrderId(), reason);
     }
 }

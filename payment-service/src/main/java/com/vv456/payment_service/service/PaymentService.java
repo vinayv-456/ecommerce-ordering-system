@@ -21,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -40,7 +39,7 @@ public class PaymentService {
         log.info("Processing payment for order: {}, idempotency key: {}",
                 request.getOrderId(), request.getIdempotencyKey());
 
-        // Check if this exact payment has been processed before
+        // Check if this exact payment has been processed before (same idempotency key)
         Optional<Payment> existingPayment = paymentRepository.findByOrderIdAndIdempotencyKey(
                 request.getOrderId(),
                 request.getIdempotencyKey());
@@ -49,6 +48,18 @@ public class PaymentService {
             log.info("Idempotent request detected for order: {}. Returning existing payment.",
                     request.getOrderId());
             return mapToResponse(existingPayment.get());
+        }
+
+        // Check if order already has a successful payment (prevents duplicate from REST
+        // + event flows)
+        List<Payment> existingByOrder = paymentRepository.findByOrderId(request.getOrderId());
+        Optional<Payment> successfulPayment = existingByOrder.stream()
+                .filter(p -> p.getStatus() == PaymentStatus.SUCCESS)
+                .findFirst();
+        if (successfulPayment.isPresent()) {
+            log.info("Order {} already has successful payment (id: {}), returning it (avoid duplicate charge).",
+                    request.getOrderId(), successfulPayment.get().getId());
+            return mapToResponse(successfulPayment.get());
         }
 
         Payment payment = Payment.builder()
@@ -235,10 +246,20 @@ public class PaymentService {
     public void processPaymentFromEvent(InventoryEventData event) {
         log.info("Processing payment from INVENTORY_RESERVED event for orderId: {}", event.getOrderId());
 
-        // Check if payment already exists for this order (idempotency)
-        List<Payment> existingPayments = paymentRepository.findByOrderId(event.getOrderId());
-        if (!existingPayments.isEmpty()) {
-            Payment existing = existingPayments.get(0);
+        // Idempotency: use deterministic key so Kafka retries don't create duplicate
+        // payments
+        String idempotencyKey = "order-" + event.getOrderId();
+
+        Optional<Payment> existingPayment = paymentRepository.findByOrderIdAndIdempotencyKey(
+                event.getOrderId(), idempotencyKey);
+        if (existingPayment.isPresent()) {
+            log.info("Payment already processed for orderId: {} (idempotency), skipping", event.getOrderId());
+            return;
+        }
+
+        List<Payment> existingByOrder = paymentRepository.findByOrderId(event.getOrderId());
+        if (!existingByOrder.isEmpty()) {
+            Payment existing = existingByOrder.get(0);
             if (existing.getStatus() == PaymentStatus.SUCCESS) {
                 log.info("Payment already succeeded for orderId: {}, skipping", event.getOrderId());
                 return;
@@ -249,13 +270,13 @@ public class PaymentService {
             }
         }
 
-        // Create payment request from event
+        // Create payment request from event with deterministic idempotency key
         PaymentRequest request = PaymentRequest.builder()
                 .orderId(event.getOrderId())
                 .userId(event.getUserId())
                 .amount(event.getTotalAmount())
                 .paymentMethod(parsePaymentMethod(event.getPaymentMethod()))
-                .idempotencyKey(UUID.randomUUID().toString())
+                .idempotencyKey(idempotencyKey)
                 .currency("USD")
                 .build();
 
